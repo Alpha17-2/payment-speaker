@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starcoding.paymentspeaker.feature.payment_detection.data.NotificationTestPublisher
 import com.starcoding.paymentspeaker.feature.background_reliability.data.ReliabilityChecker
 import com.starcoding.paymentspeaker.feature.background_reliability.domain.ReliabilityIssue
 import com.starcoding.paymentspeaker.feature.background_reliability.domain.ReliabilityStatus
@@ -157,6 +158,7 @@ private fun PaymentSpeakerApp(
                 onAllowBackground = onAllowBackground,
                 onTestHindi = onTestHindi
             )
+            TestNotificationsSection()
             PreferencesSection()
             HowItWorksCard()
             PrivacyCard()
@@ -502,6 +504,106 @@ private fun PreferencesSection() {
             }
             Text(
                 "Changes are saved on this device and used by the payment notification listener.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun TestNotificationsSection() {
+    val context = LocalContext.current
+    var sender by remember { mutableStateOf("Rahul") }
+    var amount by remember { mutableStateOf("500") }
+    var lastSent by remember { mutableStateOf<String?>(null) }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionHeading("EMULATOR TESTING", "Test payment notifications")
+            Text(
+                "Post a dummy payment notification from this app. The notification listener will parse it and use the existing Hindi speech flow.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    NotificationTestPublisher.post(
+                        context,
+                        "Payment received",
+                        "₹500 received from Rahul"
+                    )
+                    lastSent = "₹500 from Rahul"
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent)
+            ) {
+                Text("Send sample · ₹500 from Rahul")
+            }
+            OutlinedButton(
+                onClick = {
+                    NotificationTestPublisher.post(
+                        context,
+                        "Payment received",
+                        "₹1,200 received from Amit"
+                    )
+                    lastSent = "₹1,200 from Amit"
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AccentBlue)
+            ) {
+                Text("Send sample · ₹1,200 from Amit")
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = sender,
+                onValueChange = { sender = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Sender name") },
+                singleLine = true
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Amount in rupees") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val cleanAmount = amount.replace(",", "").toBigDecimalOrNull()
+                    val cleanSender = sender.trim()
+                    if (cleanAmount != null && cleanAmount > java.math.BigDecimal.ZERO && cleanSender.isNotEmpty()) {
+                        val displayAmount = cleanAmount.stripTrailingZeros().toPlainString()
+                        NotificationTestPublisher.post(
+                            context,
+                            "Payment received",
+                            "₹$displayAmount received from $cleanSender"
+                        )
+                        lastSent = "₹$displayAmount from $cleanSender"
+                    } else {
+                        lastSent = "Enter a valid amount and sender name."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            ) {
+                Text("Trigger custom notification", color = Ink, fontWeight = FontWeight.Bold)
+            }
+            if (lastSent != null) {
+                Text("Last test: $lastSent", color = Accent, fontSize = 11.sp)
+            }
+            Text(
+                "Tip: enable Payment Speaker under Android Settings → Notification access. Test notifications are marked internally and will not be mistaken for real PhonePe app notifications.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp
             )
         }
