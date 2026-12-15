@@ -5,6 +5,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import com.starcoding.paymentspeaker.feature.payment_detection.domain.PhonePePaymentParser
+import java.security.MessageDigest
 import java.util.Locale
 
 class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.OnInitListener {
@@ -28,6 +29,7 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         if (sbn.packageName != PHONEPE_PACKAGE) return
+
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val body = listOfNotNull(
@@ -35,16 +37,25 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
         ).distinct().joinToString(" ")
         val payment = parser.parse(title, body) ?: return
+        if (!ttsReady) return
 
-        val prefs = getSharedPreferences("spoken_payments", MODE_PRIVATE)
-        if (prefs.getBoolean(payment.fingerprint, false) || !ttsReady) return
+        // A repost of the same notification event is suppressed across app restarts.
+        // A distinct notification for another payment receives a distinct event key.
+        val eventId = sha256(sbn.key + ":" + sbn.postTime + ":" + payment.fingerprint)
+        val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (prefs.getBoolean(eventId, false)) return
+
         val rupees = payment.amountPaise / 100
         val paise = payment.amountPaise % 100
         val spokenAmount = if (paise == 0L) rupees.toString() else "$rupees दशमलव $paise"
-        val result = tts?.speak("आपको $spokenAmount रुपये प्राप्त हुए हैं।",
-            TextToSpeech.QUEUE_ADD, null, payment.fingerprint)
+        val result = tts?.speak(
+            "आपको $spokenAmount रुपये प्राप्त हुए हैं।",
+            TextToSpeech.QUEUE_ADD,
+            null,
+            eventId
+        )
         if (result == TextToSpeech.SUCCESS) {
-            prefs.edit().putBoolean(payment.fingerprint, true).apply()
+            prefs.edit().putBoolean(eventId, true).apply()
         }
     }
 
@@ -55,7 +66,13 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
         super.onDestroy()
     }
 
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+
     private companion object {
         const val PHONEPE_PACKAGE = "com.phonepe.app"
+        const val PREFERENCES = "spoken_payments"
     }
 }
