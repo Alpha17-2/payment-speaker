@@ -1,11 +1,15 @@
 package com.starcoding.paymentspeaker
 
 import android.content.ActivityNotFoundException
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +70,21 @@ private val Warning = Color(0xFFFFC66D)
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
+    private var pendingTestNotification: Pair<String, String>? = null
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pending = pendingTestNotification
+            pendingTestNotification = null
+            if (granted && pending != null) {
+                NotificationTestPublisher.post(this, pending.first, pending.second)
+            } else if (!granted) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Allow notifications to run the payment test.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     private var hindiVoiceReady = false
     private val reliabilityChecker by lazy { ReliabilityChecker(this) }
     private var reliabilityStatus by mutableStateOf(ReliabilityStatus(false, false))
@@ -93,7 +112,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         } else {
                             startActivity(Intent("com.android.settings.TTS_SETTINGS"))
                         }
-                    }
+                    },
+                    onPostTestNotification = ::postTestNotification
                 )
             }
         }
@@ -102,6 +122,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         reliabilityStatus = reliabilityChecker.currentStatus()
+    }
+
+    private fun postTestNotification(title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingTestNotification = title to body
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        NotificationTestPublisher.post(this, title, body)
     }
 
     private fun requestBatteryExemption() {
@@ -138,7 +169,8 @@ private fun PaymentSpeakerApp(
     status: ReliabilityStatus,
     onEnableNotifications: () -> Unit,
     onAllowBackground: () -> Unit,
-    onTestHindi: () -> Unit
+    onTestHindi: () -> Unit,
+    onPostTestNotification: (String, String) -> Unit
 ) {
     Scaffold(containerColor = Ink) { innerPadding ->
         Column(
@@ -158,7 +190,7 @@ private fun PaymentSpeakerApp(
                 onAllowBackground = onAllowBackground,
                 onTestHindi = onTestHindi
             )
-            TestNotificationsSection()
+            TestNotificationsSection(onPostTestNotification)
             PreferencesSection()
             HowItWorksCard()
             PrivacyCard()
@@ -512,7 +544,7 @@ private fun PreferencesSection() {
 
 
 @Composable
-private fun TestNotificationsSection() {
+private fun TestNotificationsSection(onPostTestNotification: (String, String) -> Unit) {
     val context = LocalContext.current
     var amount by remember { mutableStateOf("500") }
     var lastSent by remember { mutableStateOf<String?>(null) }
@@ -532,11 +564,7 @@ private fun TestNotificationsSection() {
             )
             OutlinedButton(
                 onClick = {
-                    NotificationTestPublisher.post(
-                        context,
-                        "Payment received",
-                        "₹500 received"
-                    )
+                    onPostTestNotification("Payment received", "₹500 received")
                     lastSent = "₹500"
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -548,11 +576,7 @@ private fun TestNotificationsSection() {
             }
             OutlinedButton(
                 onClick = {
-                    NotificationTestPublisher.post(
-                        context,
-                        "Payment received",
-                        "₹1,200 received"
-                    )
+                    onPostTestNotification("Payment received", "₹1,200 received")
                     lastSent = "₹1,200"
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -574,11 +598,7 @@ private fun TestNotificationsSection() {
                     val cleanAmount = amount.replace(",", "").toBigDecimalOrNull()
                     if (cleanAmount != null && cleanAmount > java.math.BigDecimal.ZERO) {
                         val displayAmount = cleanAmount.stripTrailingZeros().toPlainString()
-                        NotificationTestPublisher.post(
-                            context,
-                            "Payment received",
-                            "₹$displayAmount received"
-                        )
+                        onPostTestNotification("Payment received", "₹$displayAmount received")
                         lastSent = "₹$displayAmount"
                     } else {
                         lastSent = "Enter a valid amount."
