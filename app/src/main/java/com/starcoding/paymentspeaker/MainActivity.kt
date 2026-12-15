@@ -1,11 +1,15 @@
 package com.starcoding.paymentspeaker
 
 import android.content.ActivityNotFoundException
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starcoding.paymentspeaker.feature.payment_detection.data.NotificationTestPublisher
 import com.starcoding.paymentspeaker.feature.background_reliability.data.ReliabilityChecker
 import com.starcoding.paymentspeaker.feature.background_reliability.domain.ReliabilityIssue
 import com.starcoding.paymentspeaker.feature.background_reliability.domain.ReliabilityStatus
@@ -65,6 +70,21 @@ private val Warning = Color(0xFFFFC66D)
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
+    private var pendingTestNotification: Pair<String, String>? = null
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pending = pendingTestNotification
+            pendingTestNotification = null
+            if (granted && pending != null) {
+                NotificationTestPublisher.post(this, pending.first, pending.second)
+            } else if (!granted) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Allow notifications to run the payment test.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     private var hindiVoiceReady = false
     private val reliabilityChecker by lazy { ReliabilityChecker(this) }
     private var reliabilityStatus by mutableStateOf(ReliabilityStatus(false, false))
@@ -92,7 +112,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         } else {
                             startActivity(Intent("com.android.settings.TTS_SETTINGS"))
                         }
-                    }
+                    },
+                    onPostTestNotification = ::postTestNotification
                 )
             }
         }
@@ -101,6 +122,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         reliabilityStatus = reliabilityChecker.currentStatus()
+    }
+
+    private fun postTestNotification(title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingTestNotification = title to body
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        NotificationTestPublisher.post(this, title, body)
     }
 
     private fun requestBatteryExemption() {
@@ -137,7 +169,8 @@ private fun PaymentSpeakerApp(
     status: ReliabilityStatus,
     onEnableNotifications: () -> Unit,
     onAllowBackground: () -> Unit,
-    onTestHindi: () -> Unit
+    onTestHindi: () -> Unit,
+    onPostTestNotification: (String, String) -> Unit
 ) {
     Scaffold(containerColor = Ink) { innerPadding ->
         Column(
@@ -157,6 +190,7 @@ private fun PaymentSpeakerApp(
                 onAllowBackground = onAllowBackground,
                 onTestHindi = onTestHindi
             )
+            TestNotificationsSection(onPostTestNotification)
             PreferencesSection()
             HowItWorksCard()
             PrivacyCard()
@@ -502,6 +536,85 @@ private fun PreferencesSection() {
             }
             Text(
                 "Changes are saved on this device and used by the payment notification listener.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun TestNotificationsSection(onPostTestNotification: (String, String) -> Unit) {
+    val context = LocalContext.current
+    var amount by remember { mutableStateOf("500") }
+    var lastSent by remember { mutableStateOf<String?>(null) }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionHeading("EMULATOR TESTING", "Test payment notifications")
+            Text(
+                "Post a dummy payment notification from this app. The notification listener will parse it and use the existing Hindi speech flow.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    onPostTestNotification("Payment received", "₹500 received")
+                    lastSent = "₹500"
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent)
+            ) {
+                Text("Send sample · ₹500")
+            }
+            OutlinedButton(
+                onClick = {
+                    onPostTestNotification("Payment received", "₹1,200 received")
+                    lastSent = "₹1,200"
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AccentBlue)
+            ) {
+                Text("Send sample · ₹1,200")
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Amount in rupees") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val cleanAmount = amount.replace(",", "").toBigDecimalOrNull()
+                    if (cleanAmount != null && cleanAmount > java.math.BigDecimal.ZERO) {
+                        val displayAmount = cleanAmount.stripTrailingZeros().toPlainString()
+                        onPostTestNotification("Payment received", "₹$displayAmount received")
+                        lastSent = "₹$displayAmount"
+                    } else {
+                        lastSent = "Enter a valid amount."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            ) {
+                Text("Trigger custom notification", color = Ink, fontWeight = FontWeight.Bold)
+            }
+            if (lastSent != null) {
+                Text("Last test: $lastSent", color = Accent, fontSize = 11.sp)
+            }
+            Text(
+                "Tip: enable Payment Speaker under Android Settings → Notification access. Test notifications are marked internally and will not be mistaken for real PhonePe app notifications.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp
             )
         }
