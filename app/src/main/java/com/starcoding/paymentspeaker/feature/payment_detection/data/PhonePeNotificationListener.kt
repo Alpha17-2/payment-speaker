@@ -35,7 +35,13 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
-        if (sbn.packageName != PHONEPE_PACKAGE) return
+
+        // Android does not let an app spoof another app's package name. Only accept
+        // our own notifications when they carry the explicit test tag, preventing loops.
+        val isPhonePeNotification = sbn.packageName == PHONEPE_PACKAGE
+        val isMarkedTestNotification =
+            sbn.packageName == packageName && sbn.tag == NotificationTestPublisher.TEST_TAG
+        if (!isPhonePeNotification && !isMarkedTestNotification) return
 
         val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_ANNOUNCEMENTS_ENABLED, true)) return
