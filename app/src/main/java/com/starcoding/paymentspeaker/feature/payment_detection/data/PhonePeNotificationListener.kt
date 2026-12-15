@@ -37,6 +37,9 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
         sbn ?: return
         if (sbn.packageName != PHONEPE_PACKAGE) return
 
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!preferences.getBoolean(KEY_ANNOUNCEMENTS_ENABLED, true)) return
+
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val body = listOfNotNull(
@@ -49,12 +52,14 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
         // A repost of the same notification event is suppressed across app restarts.
         // A distinct notification for another payment receives a distinct event key.
         val eventId = sha256(sbn.key + ":" + sbn.postTime + ":" + payment.fingerprint)
-        val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val prefs = preferences
         if (prefs.getBoolean(eventId, false)) return
 
         val rupees = payment.amountPaise / 100
         val paise = payment.amountPaise % 100
         val spokenAmount = if (paise == 0L) rupees.toString() else "$rupees दशमलव $paise"
+        val speechRate = prefs.getFloat(KEY_SPEECH_RATE, DEFAULT_SPEECH_RATE).coerceIn(0.5f, 1.5f)
+        tts?.setSpeechRate(speechRate)
         val result = tts?.speak(
             "आपको $spokenAmount रुपये प्राप्त हुए हैं।",
             TextToSpeech.QUEUE_ADD,
@@ -81,5 +86,8 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
     private companion object {
         const val PHONEPE_PACKAGE = "com.phonepe.app"
         const val PREFERENCES = "spoken_payments"
+        const val KEY_ANNOUNCEMENTS_ENABLED = "announcements_enabled"
+        const val KEY_SPEECH_RATE = "speech_rate"
+        const val DEFAULT_SPEECH_RATE = 0.92f
     }
 }
