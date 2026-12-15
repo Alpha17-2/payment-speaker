@@ -153,6 +153,7 @@ private fun PaymentSpeakerApp(
                 onAllowBackground = onAllowBackground,
                 onTestHindi = onTestHindi
             )
+            PreferencesSection()
             HowItWorksCard()
             PrivacyCard()
             Footer()
