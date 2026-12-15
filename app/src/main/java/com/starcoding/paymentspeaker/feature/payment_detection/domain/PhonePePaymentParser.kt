@@ -38,7 +38,7 @@ class PhonePePaymentParser {
         )
         val INCOMING_WORDING = listOf("received", "credited", "sent you", "paid you")
         val AMOUNT = Regex(
-            """(?:₹|INR\\s*|Rs\\.?\\s*)([0-9][0-9,]*(?:\\.[0-9]{1,2})?)""",
+            """(?:₹|INR\s*|Rs\.?\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
             RegexOption.IGNORE_CASE
         )
     }
