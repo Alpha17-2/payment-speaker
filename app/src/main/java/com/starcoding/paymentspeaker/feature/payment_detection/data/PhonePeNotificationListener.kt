@@ -1,6 +1,7 @@
 package com.starcoding.paymentspeaker.feature.payment_detection.data
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
@@ -16,6 +17,12 @@ class PhonePeNotificationListener : NotificationListenerService(), TextToSpeech.
     override fun onCreate() {
         super.onCreate()
         tts = TextToSpeech(applicationContext, this)
+    }
+
+    /** If the system drops the connection (battery saver, OEM cleanup), ask it to bind again. */
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        requestRebind(ComponentName(this, PhonePeNotificationListener::class.java))
     }
 
     override fun onInit(status: Int) {
