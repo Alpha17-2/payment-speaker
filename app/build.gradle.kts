@@ -22,7 +22,9 @@ android {
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Do not run package-scoped optimization on Kotlin stdlib.
+                // Optimizing kotlin.collections can produce release-only IllegalAccessError.
+                packageScope = setOf("androidx.**")
             }
         }
     }
