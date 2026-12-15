@@ -32,16 +32,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.starcoding.paymentspeaker.feature.background_reliability.data.ReliabilityChecker
@@ -438,6 +442,69 @@ private fun SectionHeading(eyebrow: String, title: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(eyebrow, color = AccentBlue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
         Text(title, color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PreferencesSection() {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("spoken_payments", android.content.Context.MODE_PRIVATE)
+    }
+    var announcementsEnabled by remember {
+        mutableStateOf(preferences.getBoolean("announcements_enabled", true))
+    }
+    var speechRate by remember {
+        mutableStateOf(preferences.getFloat("speech_rate", 0.92f).coerceIn(0.5f, 1.5f))
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            SectionHeading("PERSONALIZE", "Alert preferences")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Voice announcements", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Speak detected incoming PhonePe payments", color = Muted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = announcementsEnabled,
+                    onCheckedChange = { enabled ->
+                        announcementsEnabled = enabled
+                        preferences.edit().putBoolean("announcements_enabled", enabled).apply()
+                    }
+                )
+            }
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF29425B))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Speech speed", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(String.format(Locale.US, "%.2fx", speechRate), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = speechRate,
+                    onValueChange = { rate ->
+                        speechRate = rate
+                        preferences.edit().putFloat("speech_rate", rate).apply()
+                    },
+                    valueRange = 0.5f..1.5f
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Slower", color = Muted, fontSize = 9.sp)
+                    Text("Faster", color = Muted, fontSize = 9.sp)
+                }
+            }
+            Text(
+                "Changes are saved on this device and used by the payment notification listener.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+        }
     }
 }
 
