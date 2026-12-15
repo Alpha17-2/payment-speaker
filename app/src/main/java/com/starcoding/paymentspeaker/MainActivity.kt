@@ -514,7 +514,6 @@ private fun PreferencesSection() {
 @Composable
 private fun TestNotificationsSection() {
     val context = LocalContext.current
-    var sender by remember { mutableStateOf("Rahul") }
     var amount by remember { mutableStateOf("500") }
     var lastSent by remember { mutableStateOf<String?>(null) }
 
@@ -536,40 +535,33 @@ private fun TestNotificationsSection() {
                     NotificationTestPublisher.post(
                         context,
                         "Payment received",
-                        "₹500 received from Rahul"
+                        "₹500 received"
                     )
-                    lastSent = "₹500 from Rahul"
+                    lastSent = "₹500"
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Accent)
             ) {
-                Text("Send sample · ₹500 from Rahul")
+                Text("Send sample · ₹500")
             }
             OutlinedButton(
                 onClick = {
                     NotificationTestPublisher.post(
                         context,
                         "Payment received",
-                        "₹1,200 received from Amit"
+                        "₹1,200 received"
                     )
-                    lastSent = "₹1,200 from Amit"
+                    lastSent = "₹1,200"
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue),
                 border = androidx.compose.foundation.BorderStroke(1.dp, AccentBlue)
             ) {
-                Text("Send sample · ₹1,200 from Amit")
+                Text("Send sample · ₹1,200")
             }
-            androidx.compose.material3.OutlinedTextField(
-                value = sender,
-                onValueChange = { sender = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Sender name") },
-                singleLine = true
-            )
             androidx.compose.material3.OutlinedTextField(
                 value = amount,
                 onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
@@ -580,17 +572,16 @@ private fun TestNotificationsSection() {
             Button(
                 onClick = {
                     val cleanAmount = amount.replace(",", "").toBigDecimalOrNull()
-                    val cleanSender = sender.trim()
-                    if (cleanAmount != null && cleanAmount > java.math.BigDecimal.ZERO && cleanSender.isNotEmpty()) {
+                    if (cleanAmount != null && cleanAmount > java.math.BigDecimal.ZERO) {
                         val displayAmount = cleanAmount.stripTrailingZeros().toPlainString()
                         NotificationTestPublisher.post(
                             context,
                             "Payment received",
-                            "₹$displayAmount received from $cleanSender"
+                            "₹$displayAmount received"
                         )
-                        lastSent = "₹$displayAmount from $cleanSender"
+                        lastSent = "₹$displayAmount"
                     } else {
-                        lastSent = "Enter a valid amount and sender name."
+                        lastSent = "Enter a valid amount."
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
