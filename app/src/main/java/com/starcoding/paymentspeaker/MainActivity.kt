@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.starcoding.paymentspeaker.feature.payment_detection.data.NotificationListenerDiagnostics
 import com.starcoding.paymentspeaker.feature.payment_detection.data.NotificationTestPublisher
 import com.starcoding.paymentspeaker.feature.background_reliability.data.ReliabilityChecker
 import com.starcoding.paymentspeaker.feature.background_reliability.domain.ReliabilityIssue
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var hindiVoiceReady = false
     private val reliabilityChecker by lazy { ReliabilityChecker(this) }
     private var reliabilityStatus by mutableStateOf(ReliabilityStatus(false, false))
+    private var listenerDiagnostics by mutableStateOf(NotificationListenerDiagnostics.DiagSnapshot(0L, null, null, null, null))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             PaymentSpeakerTheme(dynamicColor = false) {
                 PaymentSpeakerApp(
                     status = reliabilityStatus,
+                    listenerDiagnostics = listenerDiagnostics,
                     onEnableNotifications = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
@@ -122,6 +125,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         reliabilityStatus = reliabilityChecker.currentStatus()
+        listenerDiagnostics = NotificationListenerDiagnostics.read(this)
     }
 
     private fun postTestNotification(title: String, body: String) {
@@ -167,6 +171,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 @Composable
 private fun PaymentSpeakerApp(
     status: ReliabilityStatus,
+    listenerDiagnostics: NotificationListenerDiagnostics.DiagSnapshot,
     onEnableNotifications: () -> Unit,
     onAllowBackground: () -> Unit,
     onTestHindi: () -> Unit,
@@ -191,6 +196,7 @@ private fun PaymentSpeakerApp(
                 onTestHindi = onTestHindi
             )
             TestNotificationsSection(onPostTestNotification)
+            ListenerDiagnosticsSection(listenerDiagnostics)
             PreferencesSection()
             HowItWorksCard()
             PrivacyCard()
@@ -542,6 +548,52 @@ private fun PreferencesSection() {
     }
 }
 
+
+@Composable
+private fun ListenerDiagnosticsSection(diag: NotificationListenerDiagnostics.DiagSnapshot) {
+    val timeLabel = if (diag.atMs == 0L) {
+        "—"
+    } else {
+        java.text.SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()).format(java.util.Date(diag.atMs))
+    }
+    val outcomeColor = when (diag.outcome) {
+        "spoke", "listener_connected" -> Accent
+        else -> Warning
+    }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionHeading("LISTENER DEBUG", "Last PhonePe notification handled")
+            Text(
+                "After a real payment, reopen this screen. If nothing appears, notification access is off or PhonePe is not using com.phonepe.app on this device.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Text("Time: $timeLabel", color = MainText, fontSize = 11.sp)
+            Text(
+                "Outcome: ${diag.outcome ?: "none"}",
+                color = outcomeColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (!diag.packageName.isNullOrBlank()) {
+                Text("Package: ${diag.packageName}", color = Muted, fontSize = 10.sp)
+            }
+            if (!diag.rawText.isNullOrBlank()) {
+                Text("Text captured:", color = Muted, fontSize = 10.sp)
+                Text(diag.rawText, color = MainText, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+            if (!diag.detail.isNullOrBlank()) {
+                Text(diag.detail, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
 
 @Composable
 private fun TestNotificationsSection(onPostTestNotification: (String, String) -> Unit) {
